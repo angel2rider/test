@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://pichost-3g3.pages.dev/sitemap.xml

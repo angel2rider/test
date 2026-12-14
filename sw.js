@@ -1,10 +1,9 @@
 /**
  * Pichost Service Worker
- * Caches static frontend assets only — never caches authenticated API responses.
+ * Caches static frontend assets — uses Network-First for shell assets to ensure instant deployment updates.
  */
-const CACHE_NAME = 'pichost-static-v1';
+const CACHE_NAME = 'pichost-static-v14';
 
-// The index.html is the only static asset we serve from origin
 const PRECACHE_URLS = [
   '/',
   '/index.html',
@@ -43,32 +42,31 @@ self.addEventListener('fetch', function(event) {
   // Only handle same-origin requests
   if (url.origin !== self.location.origin) return;
 
-  // Do NOT cache API routes (/login, /list, /raw/*, /upload, etc.)
+  // Never intercept API routes or media proxying. /view/ and /thumb/ were missing here,
+  // so their responses could be served from the static-asset cache, handing back a stale
+  // page or an image for a media item that had since changed.
   if (url.pathname.startsWith('/api') || url.pathname === '/login' || url.pathname === '/logout' ||
       url.pathname === '/register' || url.pathname === '/google-login' || url.pathname === '/me' ||
       url.pathname === '/list' || url.pathname.startsWith('/raw/') ||
       url.pathname.startsWith('/delete/') || url.pathname.startsWith('/download/') ||
-      url.pathname.startsWith('/upload')) {
+      url.pathname.startsWith('/thumb/') || url.pathname.startsWith('/view/') ||
+      url.pathname.startsWith('/upload') || url.pathname === '/rename' ||
+      url.pathname === '/preferences') {
     return;
   }
 
-  // Cache-first for static assets (index.html, manifest.json)
+  // Network-first for static shell assets (index.html, manifest.json)
   event.respondWith(
-    caches.match(event.request).then(function(cached) {
-      var fetchPromise = fetch(event.request).then(function(response) {
-        // Cache successful responses
-        if (response && response.status === 200) {
-          var clone = response.clone();
-          caches.open(CACHE_NAME).then(function(cache) {
-            cache.put(event.request, clone);
-          });
-        }
-        return response;
-      }).catch(function() {
-        return cached;
-      });
-
-      return cached || fetchPromise;
+    fetch(event.request).then(function(response) {
+      if (response && response.status === 200) {
+        var clone = response.clone();
+        caches.open(CACHE_NAME).then(function(cache) {
+          cache.put(event.request, clone);
+        });
+      }
+      return response;
+    }).catch(function() {
+      return caches.match(event.request);
     })
   );
 });

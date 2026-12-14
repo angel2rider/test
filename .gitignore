@@ -1,0 +1,16 @@
+# Local editor / OS noise
+.DS_Store
+Thumbs.db
+
+# Wrangler local dev state (miniflare KV, caches, session data)
+backend/.wrangler/
+backend/node_modules/.mf/
+backend/node_modules/.cache/
+
+# Dependencies
+node_modules/
+
+# Secrets — Worker credentials belong in `wrangler secret put`, never in the repo
+.env
+.env.*
+.dev.vars

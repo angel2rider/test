@@ -55,14 +55,12 @@ sequenceDiagram
   - Username + password (stored as SHA-256 hash in KV)
   - “Sign in with Google” (OAuth ID token validation)
 - Modern single-file frontend (no build tools, no npm)
-- Drag & drop + Ctrl+V (paste) support
-- Responsive gallery with lazy loading
-- One-click copy link / view full / delete (owner only)
-- Dark mode (system + manual toggle)
-- 4 accent colors: blue (default), emerald, violet, rose
-- Glassmorphism + Lucide icons
-- Edge-cached image delivery via Cloudflare
-- Session cookie (HttpOnly, Secure, SameSite=None)
+- Drag & drop + Ctrl+V (paste), including MP4/WebM/MOV video upload
+- Responsive gallery with lazy loading, search and type filters
+- One-click copy **file** (real bytes, not a URL — GIFs keep every frame) / copy link / view full / delete (owner only)
+- 10 full themes with light/dark variants, grid density, search and type filters
+- Edge-cached delivery via Cloudflare, with an optional Hugging Face S3 cache tier
+- Signed, HttpOnly, Secure, SameSite=None session cookie
 
 ## 🚨 THE GREAT PRIVACY WARNING 🚨
 
@@ -84,6 +82,12 @@ Deploy your own Worker + KV + Telegram bot/channel (takes ~10–15 min).
 Then change the backend URL in the **Settings** tab (or pre-settings modal).
 
 Your images → your channel → only you can see them (and anyone you give the direct `/raw/xxxxxx` link to).
+
+> **If you are self-hosting a fork:** `DEFAULT_WORKER` near the top of the `<script>` block in
+> `index.html` still points at `pichost.vivekpereiraalbert.workers.dev`. Leaving it there means
+> everyone who uses your deployment uploads into the upstream author's Telegram channel — set
+> it to your own Worker URL after deploying. Individual browsers can also override it in the
+> **Preferences** tab.
 
 ## 🛠️ Setup – 4 steps, mostly copy-paste
 
@@ -136,6 +140,10 @@ Save this — you'll need it for the frontend.
 TELEGRAM_BOT_TOKEN = your bot token
 TELEGRAM_CHAT_ID  = your channel ID (with the -100…)
 ```
+
+Then add `SESSION_SECRET` (any long random string) under **Settings → Variables** as an
+**encrypted secret**. It signs the session cookie; without it logins will fail. If you want
+the optional Hugging Face acceleration cache, add `HF_S3_KEY` and `HF_S3_SECRET` the same way.
 
 6. Go to **Settings → KV Namespace**
 7. Create a namespace named:

@@ -5,3 +5,15 @@ compatibility_date = "2026-03-10"
 [[kv_namespaces]]
 binding = "IMG_KV"
 id = "921d65a5c95d41e5b57a8564c0aa8941"
+
+# Secrets are NOT set here — never commit credentials. Set each one with:
+#   wrangler secret put TELEGRAM_BOT_TOKEN
+#   wrangler secret put TELEGRAM_CHAT_ID
+#   wrangler secret put SESSION_SECRET      (recommended: signs the session cookie)
+#   wrangler secret put HF_S3_KEY           (optional: enables the Hugging Face cache tier)
+#   wrangler secret put HF_S3_SECRET        (optional)
+#
+# With no SESSION_SECRET the Worker falls back to signing sessions with
+# TELEGRAM_BOT_TOKEN, so a fresh deploy still works. Setting an explicit
+# SESSION_SECRET is stronger and means rotating the bot token does not sign
+# every user out.

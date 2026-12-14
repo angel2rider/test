@@ -1,0 +1,8 @@
+# Pichost — High-Speed Media Vault & Image Hosting
+
+> Pichost is a fast media hosting platform and edge acceleration vault for images, animated GIFs, and videos.
+
+## Core Features
+- [Media Vault](https://pichost-3g3.pages.dev/): Manage and browse hosted assets.
+- [Upload Studio](https://pichost-3g3.pages.dev/#upload): Fast upload for PNG, JPG, GIF, WebM, and MP4 files.
+- [Edge Delivery API](https://pichost.vivekpereiraalbert.workers.dev/): Global CDN acceleration with Hugging Face S3 Bucket caching.

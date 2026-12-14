@@ -67,12 +67,35 @@ PicHost/
 **Image Metadata (`img:{8-char-id}`)**
 ```json
 {
-  "file_id": "AgAC...",        // Telegram file_id (pop() = highest resolution)
-  "message_id": 1234,          // Telegram message ID (for deletion)
-  "owner": "alice",            // Username who uploaded (session user)
-  "uploaded": 1712345678901    // Unix timestamp in ms
+  "file_id": "AgAC...",          // Telegram file_id (pop() = highest resolution)
+  "file_path": "animations/x.mp4",// Telegram path — the ONLY reliable record of stored format
+  "message_id": 1234,            // Telegram message ID (for deletion)
+  "filename": "cat.gif",         // Original upload name, as the user sees it
+  "owner": "alice",              // Username who uploaded (session user)
+  "uploaded": 1712345678901      // Unix timestamp in ms
 }
 ```
+
+#### The "kind vs. stored format" rule
+
+`filename` and `file_path` answer different questions, and conflating them is a bug source:
+
+| | answers | example |
+|---|---|---|
+| `filename` → **kind** | what the *user* uploaded | `cat.gif` → a GIF, forever |
+| `file_path` → **ext** | what the *Worker serves* | `animations/x.mp4` → serve `.mp4` |
+
+Telegram re-encodes uploaded GIFs into MP4 animations. So a GIF frequently has a
+`file_path` ending in `.mp4`. The vault badge and the clipboard flavour follow **kind**
+(it stays a GIF), while the `/raw` URL and its `Content-Type` follow **ext** (it must be
+`.mp4`, or the request 404s).
+
+This is implemented twice and the two must not drift:
+- `describeMedia(meta)` in `backend/worker.js` — used by `/raw`, `/thumb`, `/download`, `/view`
+- `window.getMediaInfo(img)` in `index.html` — used by the gallery, lightbox and copy buttons
+
+A `/raw/{id}.gif` request for an mp4-backed GIF 302-redirects to `.mp4` so shared links and
+Discord's crawler never see a URL that contradicts the bytes.
 
 **User Profile (`user:{username}`)** — Standard account:
 ```json
@@ -148,15 +171,26 @@ cd backend
 # Install Wrangler (if not installed)
 npm install -g wrangler
 
-# Deploy (interactive — enter secrets when prompted)
-wrangler deploy
-
-# Or set secrets separately:
+# Required secrets — never checked into the repo
 wrangler secret put TELEGRAM_BOT_TOKEN
 wrangler secret put TELEGRAM_CHAT_ID
+
+# Recommended: signs the session cookie. Without it the Worker falls back to
+# signing with TELEGRAM_BOT_TOKEN, so a fresh deploy still works.
+wrangler secret put SESSION_SECRET
+
+# Optional: enables the Hugging Face acceleration-cache tier (see §2)
+wrangler secret put HF_S3_KEY
+wrangler secret put HF_S3_SECRET
+
+wrangler deploy
 ```
 
 The KV namespace `IMG_KV` must be created in the Cloudflare Dashboard and bound in `wrangler.toml`.
+
+`HF_S3_KEY` / `HF_S3_SECRET` used to be hardcoded fallback constants in `worker.js`; they
+were removed. With no secrets configured the cache layer disables itself and every request
+streams from Telegram.
 
 ### Local Development
 
@@ -172,12 +206,16 @@ wrangler dev --remote   # Uses remote KV + secrets
 
 ### Testing
 
-No test suite exists. Manual verification paths:
+No automated test suite is checked in. Manual verification paths:
 - Open frontend → pre-settings modal asks for Worker URL
 - Create account → upload image → verify gallery renders
+- Upload a **GIF** → confirm the vault badge still reads `GIF` and that **Copy** pastes a
+  moving image (not just a URL) — this exercises the mp4-backed-GIF path
+- Click **Copy Link** on each media type → the URL extension must match the stored format
+  (`.mp4` for a GIF that Telegram transcoded, `.gif` for one it kept)
 - Delete image → verify KV key removed and Telegram message deleted
 - Check browser DevTools Network tab for CORS and auth headers
-- Verify `Cache-Control: public, max-age=86400` on `/raw/` responses
+- Verify `Cache-Control: public, max-age=31536000, immutable` on `/raw/` responses
 
 ## 5. Critical Workflows & Business Logic
 
@@ -188,10 +226,9 @@ No test suite exists. Manual verification paths:
 2. `uploadFile(file)` creates an XHR with `POST /upload` (credentials: include)
 3. `worker.js` → `uploadImage()` handler:
    - Reads `session={user}` from Cookie header → `getSessionUser(request)`
-   - Validates file exists in `FormData`
-   - Constructs `FormData` with `chat_id` from `env.TELEGRAM_CHAT_ID` and the photo
-   - Calls `POST https://api.telegram.org/bot{TOKEN}/sendPhoto`
-   - On success, takes `tgData.result.photo.pop().file_id` (highest resolution)
+   - Constructs `FormData` with `chat_id` from `env.TELEGRAM_CHAT_ID` and photo/document payload
+   - Calls `POST https://api.telegram.org/bot{TOKEN}/sendPhoto` (or `sendDocument` for animated `.gif` files to preserve animation frames)
+   - On success, extracts `file_id` from `tgData.result.document`, `animation`, or `photo.pop()`
    - Generates 8-char random ID via `crypto.randomUUID().slice(0, 8)`
    - Writes `{ file_id, message_id, owner, uploaded }` to KV at `img:{id}`
    - Returns `{ id, raw: "/raw/{id}" }` as JSON
